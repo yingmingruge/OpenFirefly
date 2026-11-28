@@ -1,0 +1,11 @@
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+httpx>=0.27,<1.0
+SQLAlchemy[asyncio]>=2.0,<3.0
+greenlet>=3.0,<4.0
+aiosqlite>=0.20,<1.0
+pydantic-settings>=2.4,<3.0
+# 本地向量检索：不依赖外部嵌入 API
+numpy>=1.26,<3.0
+onnxruntime>=1.18,<2.0
+tokenizers>=0.19,<1.0

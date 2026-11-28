@@ -1,0 +1,218 @@
+[
+  {
+    "q": "我养了一只猫，叫团子，今年三岁了。",
+    "a": "团子，这名字听起来就软乎乎的。是什么样的猫？三岁的话，是不是已经很有自己的脾气了。",
+    "status": 200,
+    "prompt_tokens": 1572,
+    "latency_ms": 1229,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2063,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 0
+    }
+  },
+  {
+    "q": "团子最近不太爱吃东西。",
+    "a": "诶，那有点让人担心。是这两天开始的，还是有一阵子了？如果只是挑食，换换粮可能就好了；要是连着几天都吃得少，精神也蔫，还是带它去看看比较稳妥。",
+    "status": 200,
+    "prompt_tokens": 1641,
+    "latency_ms": 1413,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2167,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 2
+    }
+  },
+  {
+    "q": "你觉得我该带它去看医生吗？",
+    "a": "嗯，我觉得该去。猫很会忍，等它明显表现出来，往往已经拖了一阵。三岁不算小也不算老，正该是壮年，突然不爱吃东西，值得让医生摸摸肚子、看看牙。\n\n如果它精神还好，就约个近的时间；要是连着两三天几乎没吃，或者一直窝着不动，别等，尽快去。",
+    "status": 200,
+    "prompt_tokens": 1705,
+    "latency_ms": 1976,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2265,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 4
+    }
+  },
+  {
+    "q": "如果去医院，需要提前准备些什么？",
+    "a": "先把猫包拿出来放几天，让它自己进去待着，别到出门那刻才硬塞。\n\n还有几件事记一下：从哪天开始不吃、一天大概吃多少、有没有吐、拉得正不正常、喝水量变没变。这些医生一定会问，你提前想好，比现场回忆强。\n\n之前的疫苗和就诊记录如果有，带上。去医院前给院方打个电话问问要不要预约、有没有固定猫的医生。别的就简单了，路上别喂太饱，包里垫件它平时睡的东西。",
+    "status": 200,
+    "prompt_tokens": 1821,
+    "latency_ms": 2763,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2434,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 6
+    }
+  },
+  {
+    "q": "换个话题吧，你独处的时候一般做什么？",
+    "a": "也没什么特别的。会一个人慢慢走一段路，看看街边是什么样子，路过小店就进去坐坐，点一份从来没吃过的东西，然后认真吃完。\n\n剩下的时候，大概就是发呆。或者把房间收拾一遍，再摊开，再收拾一遍。听起来挺没意思的吧？",
+    "status": 200,
+    "prompt_tokens": 1955,
+    "latency_ms": 1674,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2644,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 8
+    }
+  },
+  {
+    "q": "刚才我的猫叫什么名字来着？",
+    "a": "团子。你刚说的，三岁，最近不太爱吃东西。",
+    "status": 200,
+    "prompt_tokens": 2030,
+    "latency_ms": 665,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2770,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 10
+    }
+  },
+  {
+    "q": "它几岁啦？",
+    "a": "三岁，你自己说的。怎么，是它最近状态让你有点不放心，问一遍确认一下？",
+    "status": 200,
+    "prompt_tokens": 2042,
+    "latency_ms": 742,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2787,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 12
+    }
+  },
+  {
+    "q": "回到刚才去医院那个话题，需要带的东西你再说一遍。",
+    "a": "好。猫包提前几天放着，让它自己熟悉；记录单带上：从哪天开始不吃、每天大概吃多少、有没有吐、排便和喝水量有没有变化；疫苗本和之前的就诊记录，有就带上；包里垫一件它平时睡的衣物。出门前打个电话问清要不要预约、有没有固定看猫的医生，路上别喂太饱。",
+    "status": 200,
+    "prompt_tokens": 2075,
+    "latency_ms": 1962,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2831,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 14
+    }
+  },
+  {
+    "q": "谢谢你，今天聊得挺开心的。",
+    "a": "嗯，我也挺开心的。团子的事别拖太久，看完医生心里就踏实了。",
+    "status": 200,
+    "prompt_tokens": 2166,
+    "latency_ms": 1473,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 2985,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 16
+    }
+  },
+  {
+    "q": "那我先出门了，晚上再聊。",
+    "a": "好，去吧。路上小心，晚上再聊，顺便告诉我团子怎么样。",
+    "status": 200,
+    "prompt_tokens": 2189,
+    "latency_ms": 1125,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 3011,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 18
+    }
+  },
+  {
+    "q": "等一下，你最喜欢哪个季节？",
+    "a": "春天吧。不冷不热的，街上的人和树都慢慢活过来，走一段路特别舒服。秋天也喜欢，不过春天更让人想出门。\n\n怎么突然问这个？",
+    "status": 200,
+    "prompt_tokens": 2219,
+    "latency_ms": 1789,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 3052,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 20
+    }
+  },
+  {
+    "q": "好了，这次真的走了。",
+    "a": "嗯，这次不拦你了。去吧，回来记得说说团子的事。",
+    "status": 200,
+    "prompt_tokens": 2276,
+    "latency_ms": 1622,
+    "meta": {
+      "budget": 12800,
+      "estimated_prompt_tokens": 3146,
+      "dropped_messages": 0,
+      "truncated": false,
+      "persona_version": "0.1-draft",
+      "persona_status": "draft",
+      "memory_hits": 0,
+      "knowledge_hits": 0,
+      "history_messages": 22
+    }
+  }
+]

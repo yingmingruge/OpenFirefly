@@ -1,0 +1,265 @@
+{
+  "base": "https://api.openfirefly.com.cn",
+  "passed": 43,
+  "total": 43,
+  "results": [
+    {
+      "name": "health 可用",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    },
+    {
+      "name": "health 不包含密钥",
+      "ok": true,
+      "detail": "",
+      "data": null
+    },
+    {
+      "name": "health 不暴露绝对路径",
+      "ok": true,
+      "detail": "",
+      "data": null
+    },
+    {
+      "name": "匿名令牌签发",
+      "ok": true,
+      "detail": "user=usr_5c999c1d…",
+      "data": null
+    },
+    {
+      "name": "多用户令牌互不相同",
+      "ok": true,
+      "detail": "",
+      "data": null
+    },
+    {
+      "name": "缺少令牌被拒绝",
+      "ok": true,
+      "detail": "status=401",
+      "data": null
+    },
+    {
+      "name": "伪造令牌被拒绝",
+      "ok": true,
+      "detail": "status=401",
+      "data": null
+    },
+    {
+      "name": "非白名单 Origin 被拒绝",
+      "ok": true,
+      "detail": "status=403",
+      "data": null
+    },
+    {
+      "name": "主站 Origin 允许访问",
+      "ok": true,
+      "detail": "status=201",
+      "data": null
+    },
+    {
+      "name": "创建会话",
+      "ok": true,
+      "detail": "status=201",
+      "data": null
+    },
+    {
+      "name": "他人会话详情不可读",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "他人会话不可写入",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "他人会话不可删除",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "非流式对话返回",
+      "ok": true,
+      "detail": "len=52 tokens=1693 latency=1631ms",
+      "data": null
+    },
+    {
+      "name": "响应包含会话与消息 ID",
+      "ok": true,
+      "detail": "",
+      "data": null
+    },
+    {
+      "name": "未见普通 AI 助手式自称",
+      "ok": true,
+      "detail": "嗯，还不错。今天天气挺好的，我出去走了一会儿，看到路边有只猫在晒太阳，蹲在那看了半天。你呢，今天顺利吗？",
+      "data": null
+    },
+    {
+      "name": "SSE 流式对话",
+      "ok": true,
+      "detail": "status=200 events=48 chars=72",
+      "data": null
+    },
+    {
+      "name": "流式返回 usage",
+      "ok": true,
+      "detail": "{\"prompt_tokens\": 1644, \"completion_tokens\": 108, \"total_tokens\": 1752}",
+      "data": null
+    },
+    {
+      "name": "上下文：记住用户姓名",
+      "ok": true,
+      "detail": "助手后续回复中出现过姓名",
+      "data": null
+    },
+    {
+      "name": "上下文：记住偏好",
+      "ok": true,
+      "detail": "助手后续回复中出现过雨天/听歌",
+      "data": null
+    },
+    {
+      "name": "上下文：话题切换不串线",
+      "ok": true,
+      "detail": "6/6 轮成功",
+      "data": null
+    },
+    {
+      "name": "会话历史持久化",
+      "ok": true,
+      "detail": "messages=16",
+      "data": null
+    },
+    {
+      "name": "消息角色结构正确",
+      "ok": true,
+      "detail": "",
+      "data": null
+    },
+    {
+      "name": "对话状态已记录",
+      "ok": true,
+      "detail": "topic=刚开头我告诉过你我的名字，能重复一下吗？ turns=8 stage=discussion",
+      "data": null
+    },
+    {
+      "name": "会话列表",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    },
+    {
+      "name": "超长消息被拒绝",
+      "ok": true,
+      "detail": "status=413",
+      "data": null
+    },
+    {
+      "name": "空消息被拒绝",
+      "ok": true,
+      "detail": "status=422",
+      "data": null
+    },
+    {
+      "name": "不存在的会话被拒绝",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "频率限制生效",
+      "ok": true,
+      "detail": "codes=[422, 422, 422, 422, 422, 422, 422, 422, 422, 422, 422, 422, 429, 429]",
+      "data": null
+    },
+    {
+      "name": "敏感路径不可访问 /.env",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "敏感路径不可访问 /app/main.py",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "敏感路径不可访问 /requirements.txt",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "敏感路径不可访问 /data/db/openfirefly_next.db",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "接口文档可访问",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    },
+    {
+      "name": "删除会话（含数据）",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    },
+    {
+      "name": "删除后不可访问",
+      "ok": true,
+      "detail": "status=404",
+      "data": null
+    },
+    {
+      "name": "清空会话消息",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    },
+    {
+      "name": "清空后消息为 0",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    },
+    {
+      "name": "手动添加记忆",
+      "ok": true,
+      "detail": "status=201",
+      "data": null
+    },
+    {
+      "name": "记忆列表",
+      "ok": true,
+      "detail": "count=1",
+      "data": null
+    },
+    {
+      "name": "记忆按用户隔离",
+      "ok": true,
+      "detail": "",
+      "data": null
+    },
+    {
+      "name": "纠正记忆",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    },
+    {
+      "name": "删除记忆",
+      "ok": true,
+      "detail": "status=200",
+      "data": null
+    }
+  ]
+}

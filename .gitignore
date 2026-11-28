@@ -1,0 +1,25 @@
+# 依赖与缓存
+node_modules/
+venv/
+__pycache__/
+*.pyc
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# 运行时数据（数据库、智能体工作区、日志、向量模型）
+data/db/
+data/agent/
+data/logs/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.log
+
+# 编辑器与系统
+.DS_Store
+.idea/
+.vscode/
