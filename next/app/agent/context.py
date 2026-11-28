@@ -66,7 +66,12 @@ def _read_text(path, limit: int, fallback: str = "") -> str:
 
 
 def load_user_texts(user_id: str) -> tuple[str, str]:
-    persona = _read_text(user_persona_file(user_id), settings.persona_max_chars, _read_text(settings.persona_file, settings.persona_max_chars))
+    """人格始终取全局档案（所有用户共享同一份）；仅当全局文件缺失时用用户目录的副本兜底。"""
+    persona = _read_text(
+        settings.persona_file,
+        settings.persona_max_chars,
+        _read_text(user_persona_file(user_id), settings.persona_max_chars),
+    )
     guide = _read_text(user_guide_file(user_id), 8000)
     return persona, guide
 
