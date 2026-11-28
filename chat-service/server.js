@@ -9,7 +9,6 @@ const os = require('os');
 const path = require('path');
 const db = require('better-sqlite3')(process.env.DB_PATH);
 const { loadPersona } = require('./lib/persona_store');
-const conversationState = require('./lib/conversation_state');
 
 /* 预留结构：对话状态 / 记忆 / 知识库。记忆与知识库引擎尚未实现，仅建表占位。 */
 try {
@@ -532,6 +531,87 @@ async function callGPU(messages, cfg, onDelta, externalSignal) {
   }
 }
 
+/* ---------- 生成：统一交给 Agent 服务 ----------
+   AI 生成只在 api 子域的 Agent（8787）内发生，这里只做会话、排队与流转发。
+   调用方拿不到模型密钥，也无法指定模型或绕过工具/记忆/审核规则。 */
+const AGENT_BASE = String(process.env.AGENT_BASE_URL || 'http://127.0.0.1:8787').replace(/\/+$/, '');
+const AGENT_TOKEN = String(process.env.AGENT_INTERNAL_TOKEN || '');
+
+async function callAgent(uid, message, onDelta, externalSignal) {
+  if (!AGENT_TOKEN) {
+    throw new Error('未配置 AGENT_INTERNAL_TOKEN：AI 生成统一由 Agent 服务提供，请补全后重启');
+  }
+  const controller = new AbortController();
+  let onExternalAbort = null;
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else {
+      onExternalAbort = () => controller.abort();
+      externalSignal.addEventListener('abort', onExternalAbort);
+    }
+  }
+
+  let reply = '';
+  try {
+    const res = await fetch(AGENT_BASE + '/api/internal/agent/run', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'X-Internal-Token': AGENT_TOKEN
+      },
+      body: JSON.stringify({ external_id: String(uid), message: String(message) }),
+      signal: controller.signal
+    });
+
+    if (!res.ok) {
+      const raw = await res.text();
+      throw new Error(`Agent 服务返回 ${res.status}：${raw.slice(0, 200)}`);
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = '';
+    for await (const chunk of res.body) {
+      buffer += decoder.decode(chunk, { stream: true });
+      let idx;
+      while ((idx = buffer.indexOf('\n')) >= 0) {
+        const line = buffer.slice(0, idx).trim();
+        buffer = buffer.slice(idx + 1);
+        if (!line.startsWith('data:')) continue;
+        let data;
+        try { data = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
+        if (data.type === 'delta' && data.text) {
+          reply += data.text;
+          if (onDelta) onDelta(data.text);
+        } else if (data.type === 'error') {
+          const err = new Error(data.message || 'Agent 生成失败');
+          err.code = data.code;
+          throw err;
+        } else if (data.type === 'done' && data.reply && !reply) {
+          reply = data.reply;
+          if (onDelta) onDelta(reply);
+        }
+      }
+    }
+
+    const out = String(reply).trim();
+    if (!out) throw new Error('Agent 没有返回内容');
+    return out;
+  } catch (e) {
+    if (e.name === 'AbortError') {
+      if (externalSignal && externalSignal.aborted) {
+        const err = new Error('已停止生成');
+        err.code = 'CANCELLED';
+        throw err;
+      }
+      throw new Error('Agent 响应超时');
+    }
+    throw e;
+  } finally {
+    if (externalSignal && onExternalAbort) externalSignal.removeEventListener('abort', onExternalAbort);
+  }
+}
+
 /* ---------- 聊天页可选模型列表 ---------- */
 app.get('/api/chat/models', (req, res) => {
   const rows = readModelRows().map(r => ({
@@ -668,24 +748,10 @@ app.post('/api/chat/send', requireUser, (req, res) => {
   if (!session) return res.status(404).json({ error: '会话不存在' });
   if (!auditText(text)) return res.status(400).json({ error: '您的消息包含敏感词，请修改后再试。' });
 
-  /* 本次使用的模型：会话指定的模型 → 默认模型 → 第一个模型 → 全局兜底配置 */
-  const modelRow = pickChatModel(session.model);
-  const modelCfg = getModelConfig(modelRow);
-  const modelSlug = modelCfg.slug || 'firefly-v1';
+  /* 生成统一由 Agent 完成：模型、上下文、人格、记忆都由 Agent 决定，这里只保留展示标签 */
+  const modelSlug = session.model || 'firefly-v1';
 
   const userInfo = db.prepare(`INSERT INTO chat_messages (session_id, role, content) VALUES (?, 'user', ?)`).run(sessionId, text);
-  const historyRows = db.prepare(`SELECT role, content FROM chat_messages WHERE session_id = ? ORDER BY id DESC LIMIT 200`).all(sessionId);
-  const historyMessages = historyRows.reverse().map(r => ({ role: r.role, content: r.content }));
-
-  /* 对话状态摘要：只注入结构化摘要，不把全部历史塞进提示词 */
-  const sessionState = conversationState.getState(db, sessionId);
-  const stateSummary = conversationState.summaryText(sessionState);
-
-  /* 上下文最多使用模型设定 Token 的 80%，超出部分从最早的消息开始丢弃；人格按所选模型取 */
-  const context = buildContextMessages(historyMessages, buildSystemPrompt(modelCfg, stateSummary), modelCfg.maxContext);
-  if (context.dropped || context.truncated) {
-    console.log(`[context] model=${modelSlug} limit=${context.limit} used=${context.used} dropped=${context.dropped} truncated=${context.truncated}`);
-  }
 
   const taskId = 'task_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
   const position = taskQueue.size() + 1;
@@ -700,20 +766,15 @@ app.post('/api/chat/send', requireUser, (req, res) => {
   task.emitter.setMaxListeners(100);
   activeTasks.set(taskId, task);
 
-  /* 所选模型在未产出任何内容前失败时，回退到默认模型重试一次 */
-  const fallbackCfg = getModelConfig(pickChatModel(''));
-  const canFallback = !!(fallbackCfg && fallbackCfg.slug && fallbackCfg.slug !== modelCfg.slug);
-
   taskQueue.enqueue(taskId, async () => {
     const onDelta = piece => {
       task.buffered += piece;
       task.emitter.emit('delta', piece);
     };
-    let activeCfg = modelCfg;
-    let activeSlug = modelSlug;
+    const activeSlug = modelSlug;
     let reply = '';
     try {
-      reply = await callGPU(context.messages, activeCfg, onDelta, task.controller.signal);
+      reply = await callAgent(uid, text, onDelta, task.controller.signal);
     } catch (e) {
       if (e && e.code === 'CANCELLED') {
         const partial = String(task.buffered || '').trim();
@@ -733,16 +794,7 @@ app.post('/api/chat/send', requireUser, (req, res) => {
         return;
       }
 
-      if (canFallback && !String(task.buffered || '').trim() && !task.cancelled) {
-        console.log(`[fallback] model=${activeSlug} failed (${e.message}); retry with ${fallbackCfg.slug}`);
-        activeCfg = fallbackCfg;
-        activeSlug = fallbackCfg.slug;
-        task.fallback = true;
-        task.model = activeSlug;
-        reply = await callGPU(context.messages, activeCfg, onDelta, task.controller.signal);
-      } else {
-        throw e;
-      }
+      throw e;
     }
 
     if (!auditText(reply)) reply = '抱歉，模型生成的内容包含敏感信息，已被系统拦截。';
@@ -754,13 +806,7 @@ app.post('/api/chat/send', requireUser, (req, res) => {
       db.prepare('UPDATE chat_sessions SET updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(sessionId);
     }
 
-    /* 对话状态更新（规则化，不调用模型） */
-    try {
-      const prevState = conversationState.getState(db, sessionId);
-      conversationState.saveState(db, sessionId, conversationState.updateState(prevState, text, reply));
-    } catch (e) {
-      console.log('[state] update failed:', e.message);
-    }
+    /* 对话状态与短期记忆由 Agent 维护，这里不再重复记录 */
 
     task.status = 'done';
     task.reply = reply;

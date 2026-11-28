@@ -15,6 +15,7 @@ from app.agent import context, guard, tools
 from app.agent.embedding import get_embedder
 from app.agent.paths import story_store_path, user_dir, user_memory_store, user_shortterm_store
 from app.agent.vector_store import VectorStore
+from app.core import moderation
 from app.core.config import get_settings
 from app.core.model_client import ModelError, get_model_client
 from app.database.connection import SessionLocal
@@ -63,6 +64,26 @@ class AgentRunner:
 
         from app.agent.provision import provision_user
 
+        # 内容审核：输入命中直接拒绝，不进入上下文与模型
+        blocked_category = moderation.check_input(message)
+        if blocked_category:
+            logger.warning("agent content blocked user=%s category=%s", user_id, blocked_category)
+            await self._persist(
+                user_id,
+                message,
+                "",
+                "error",
+                "content_blocked",
+                started,
+                {"moderation": [blocked_category]},
+            )
+            yield {
+                "type": "error",
+                "code": "content_blocked",
+                "message": settings.moderation_block_reply,
+            }
+            return
+
         try:
             provision_user(user_id)
         except Exception:
@@ -91,6 +112,7 @@ class AgentRunner:
                 return
 
         redactor = guard.StreamRedactor()
+        masker = moderation.StreamMasker()
         reply_parts: List[str] = []
         tool_trace: List[Dict[str, Any]] = []
         usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
@@ -124,6 +146,7 @@ class AgentRunner:
                         ctx=ctx,
                         reply_parts=reply_parts,
                         redactor=redactor,
+                        masker=masker,
                         usage_total=usage_total,
                         tool_trace=tool_trace,
                         threshold=plan.threshold,
@@ -154,8 +177,14 @@ class AgentRunner:
             error_message = "Agent 运行异常"
             logger.exception("agent run failed user=%s", user_id)
 
+        if status == "ok":
+            tail = masker.flush()
+            if tail:
+                yield {"type": "delta", "text": tail}
+
         latency_ms = int((time.monotonic() - started) * 1000)
         reply = guard.redact("".join(reply_parts).strip())
+        reply, _moderation_hits = moderation.mask(reply)
         if status == "ok" and not reply:
             status = "error"
             error_code = "agent_empty_reply"
@@ -192,6 +221,7 @@ class AgentRunner:
         ctx: tools.ToolContext,
         reply_parts: List[str],
         redactor: "guard.StreamRedactor",
+        masker: "moderation.StreamMasker",
         usage_total: Dict[str, int],
         tool_trace: List[Dict[str, Any]],
         threshold: int,
@@ -212,7 +242,7 @@ class AgentRunner:
             ):
                 if chunk.delta:
                     text_parts.append(chunk.delta)
-                    visible = redactor.feed(chunk.delta)
+                    visible = masker.feed(redactor.feed(chunk.delta))
                     if visible:
                         yield {"type": "delta", "text": visible}
                 if chunk.tool_call:

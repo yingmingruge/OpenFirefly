@@ -85,6 +85,13 @@ class Settings(BaseSettings):
     # 主站注册/注销同步用的内部令牌（仅本机调用）
     agent_internal_token: str = ""
 
+    # ===== 内容审核 =====
+    moderation_enabled: bool = True
+    # 词表文件：每行一个词，# 开头为注释；改文件即热加载
+    moderation_words_path: str = ""
+    # 输入命中前的统一拒绝文案
+    moderation_block_reply: str = "这个问题我不能回应，我们聊点别的吧。"
+
     @property
     def db_file(self) -> Path:
         return Path(self.database_path) if self.database_path else DATA_DIR / "db" / "openfirefly_next.db"
@@ -106,6 +113,12 @@ class Settings(BaseSettings):
         if self.agent_embedding_dir:
             return Path(self.agent_embedding_dir)
         return self.agent_root / "models" / "bge-small-zh-v1.5"
+
+    @property
+    def moderation_words_file(self) -> Path:
+        if self.moderation_words_path:
+            return Path(self.moderation_words_path)
+        return DATA_DIR / "moderation" / "blocked.txt"
 
     @property
     def origins(self) -> List[str]:
