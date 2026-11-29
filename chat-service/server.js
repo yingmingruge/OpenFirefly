@@ -2,10 +2,8 @@ require('dotenv').config();
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const jwt = require('jsonwebtoken');
-const { spawn } = require('child_process');
 const { EventEmitter } = require('events');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 const db = require('better-sqlite3')(process.env.DB_PATH);
 const { loadPersona } = require('./lib/persona_store');
@@ -265,68 +263,10 @@ function normalizeEndpoint(url) {
   return u + '/v1/chat/completions';
 }
 
-function pickUrlFromOutput(text) {
-  const lines = String(text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-  for (const line of lines) {
-    const m = line.match(/https?:\/\/[^\s"'<>]+/i);
-    if (m) return normalizeEndpoint(m[0]);
-  }
-  return '';
-}
-
-/* 以 www 身份执行自动获取脚本（5 秒超时，stdout 里的第一个 http 地址即 API 地址） */
-function runDetectScript(script) {
-  return new Promise((resolve) => {
-    const file = path.join(os.tmpdir(), 'chat-api-detect-' + process.pid + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8) + '.js');
-    try {
-      fs.writeFileSync(file, script, { mode: 0o644 });
-    } catch (e) {
-      return resolve({ ok: false, error: '脚本写入失败：' + e.message, out: '' });
-    }
-    let out = '';
-    let err = '';
-    let done = false;
-    const finish = (result) => {
-      if (done) return;
-      done = true;
-      fs.unlink(file, () => {});
-      resolve(result);
-    };
-
-    let child;
-    try {
-      child = spawn('su', ['-s', '/bin/sh', 'www', '-c', `cd /tmp && ${process.execPath} ${file}`], { timeout: 5000 });
-    } catch (e) {
-      return finish({ ok: false, error: '脚本启动失败：' + e.message, out: '' });
-    }
-    child.stdout.on('data', d => { if (out.length < 20000) out += d.toString(); });
-    child.stderr.on('data', d => { if (err.length < 5000) err += d.toString(); });
-    child.on('error', e => finish({ ok: false, error: e.message, out }));
-    child.on('close', (code, signal) => {
-      if (signal) return finish({ ok: false, error: '脚本执行超时或被杀（' + signal + '）', out, err });
-      if (code !== 0) return finish({ ok: false, error: '脚本退出码 ' + code, out, err });
-      finish({ ok: true, out, err });
-    });
-  });
-}
-
-/* 脚本解析结果按脚本内容缓存 5 分钟（多个模型可共用同一脚本） */
-const scriptCache = new Map();
-
+/* 旧的「脚本方式」会在本机执行脚本去探测 GPU / 模型地址，已随 Agent 化移除；
+   这里只保留直连 OpenAI 兼容端点的解析，且不再用于生成。 */
 async function resolveEndpoint(cfg) {
-  if (cfg.mode === 'script') {
-    if (!cfg.script) return '';
-    const cached = scriptCache.get(cfg.script);
-    if (cached && Date.now() - cached.at < 5 * 60 * 1000 && cached.url) return cached.url;
-
-    const r = await runDetectScript(cfg.script);
-    const url = r.ok ? pickUrlFromOutput(r.out) : '';
-    if (url) {
-      if (scriptCache.size > 20) scriptCache.clear();
-      scriptCache.set(cfg.script, { url, at: Date.now() });
-    }
-    return url;
-  }
+  if (cfg.mode === 'script') return '';
   if (cfg.url) return normalizeEndpoint(cfg.url);
   return '';
 }
