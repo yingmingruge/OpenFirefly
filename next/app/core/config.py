@@ -29,7 +29,11 @@ class Settings(BaseSettings):
 
     # 模型调用层
     deepseek_api_key: str = ""
+    # 兜底密钥：主力密钥鉴权/余额/网络异常时自动切换（留空则不启用）
+    deepseek_api_key_fallback: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"
+    # 兜底接口地址（留空沿用主地址）
+    deepseek_base_url_fallback: str = ""
     deepseek_model: str = "deepseek-chat"
     model_provider: str = "deepseek"
     model_temperature: float = 0.85
