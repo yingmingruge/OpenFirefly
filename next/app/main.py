@@ -16,6 +16,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api import agent, auth, chat, health, internal, sessions
 from app.core.config import BASE_DIR, get_settings
+from app.core.site_config import get_api_keys
 from app.database.connection import init_db
 
 settings = get_settings()
@@ -49,7 +50,7 @@ async def lifespan(_app: FastAPI):
         settings.app_version,
         settings.model_provider,
         settings.deepseek_model,
-        settings.has_api_key,
+        bool(get_api_keys().get("api_key_chat")),
     )
     yield
     logger.info("stopped")

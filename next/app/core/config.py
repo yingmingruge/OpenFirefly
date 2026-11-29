@@ -62,6 +62,8 @@ class Settings(BaseSettings):
     # 存储路径
     database_path: str = ""
     persona_path: str = ""
+    # 主站数据库：三把 API 密钥统一存放在它的 site_config 里
+    site_db_path: str = ""
 
     # 功能开关（未实现的模块保持关闭，避免伪造能力）
     knowledge_enabled: bool = False
@@ -117,6 +119,12 @@ class Settings(BaseSettings):
         if self.agent_embedding_dir:
             return Path(self.agent_embedding_dir)
         return self.agent_root / "models" / "bge-small-zh-v1.5"
+
+    @property
+    def site_db_file(self) -> Path:
+        if self.site_db_path:
+            return Path(self.site_db_path)
+        return Path("/var/lib/openfirefly/openfirefly.db")
 
     @property
     def moderation_words_file(self) -> Path:

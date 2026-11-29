@@ -16,6 +16,7 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.core.site_config import get_api_keys
 
 logger = logging.getLogger(__name__)
 
@@ -91,20 +92,25 @@ class DeepSeekChatModel(BaseChatModel):
     def __init__(self, settings: Optional[Settings] = None) -> None:
         self.settings = settings or get_settings()
         self.base_url = self.settings.deepseek_base_url.rstrip("/")
+        self.fallback_base = (self.settings.deepseek_base_url_fallback or "").strip().rstrip("/") or self.base_url
         self.model = self.settings.deepseek_model
-        self._key = self.settings.deepseek_api_key.strip()
-        # 主力 + 兜底：按顺序尝试，前者失败（鉴权/余额/限流/网络）自动切下一个
-        self._targets: List[tuple[str, str]] = []
-        if self._key:
-            self._targets.append((self._key, self.base_url))
-        fallback_key = (self.settings.deepseek_api_key_fallback or "").strip()
-        if fallback_key:
-            fallback_base = (self.settings.deepseek_base_url_fallback or "").strip().rstrip("/") or self.base_url
-            if fallback_key != self._key:
-                self._targets.append((fallback_key, fallback_base))
+        self._key = ""  # 密钥只在后台维护，运行时从 site_config 读取
+
+    def _current_targets(self) -> List[tuple[str, str]]:
+        """按后台配置返回 [(key, base_url)]，主力在前、兜底在后。"""
+        keys = get_api_keys()
+        primary = keys.get("api_key_chat", "")
+        targets: List[tuple[str, str]] = []
+        if primary:
+            targets.append((primary, self.base_url))
+        fallback = keys.get("api_key_chat_fallback", "")
+        if fallback and fallback != primary:
+            targets.append((fallback, self.fallback_base))
+        return targets
 
     def _target(self, index: int) -> tuple[str, str]:
-        return self._targets[min(index, len(self._targets) - 1)]
+        targets = self._current_targets()
+        return targets[min(index, len(targets) - 1)]
 
     # ---------- 内部工具 ----------
     def _headers(self, key: str = "") -> Dict[str, str]:
@@ -197,8 +203,9 @@ class DeepSeekChatModel(BaseChatModel):
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[str] = None,
     ) -> AsyncIterator[StreamChunk]:
-        if not self._targets:
-            raise ModelError("missing_api_key", "服务端未配置模型密钥", status_code=503)
+        targets = self._current_targets()
+        if not targets:
+            raise ModelError("missing_api_key", "后台未配置聊天 API 密钥", status_code=503)
 
         timeout = httpx.Timeout(
             connect=10.0,
@@ -215,11 +222,11 @@ class DeepSeekChatModel(BaseChatModel):
             tool_choice=tool_choice,
         )
 
-        attempts = max(self.settings.model_max_retries + 1, len(self._targets))
+        attempts = max(self.settings.model_max_retries + 1, len(targets))
         last_error: Optional[Exception] = None
         for attempt in range(1, attempts + 1):
             emitted = False
-            key, base = self._target(attempt - 1)
+            key, base = targets[min(attempt - 1, len(targets) - 1)]
             url = f"{base}/chat/completions"
             try:
                 async with httpx.AsyncClient(timeout=timeout) as client:
@@ -299,12 +306,13 @@ class DeepSeekChatModel(BaseChatModel):
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
     ) -> tuple[str, Usage]:
-        if not self._targets:
-            raise ModelError("missing_api_key", "服务端未配置模型密钥", status_code=503)
+        targets = self._current_targets()
+        if not targets:
+            raise ModelError("missing_api_key", "后台未配置聊天 API 密钥", status_code=503)
         timeout = httpx.Timeout(connect=10.0, read=self.settings.model_timeout_seconds, write=30.0, pool=10.0)
         payload = self._payload(messages, stream=False, temperature=temperature, max_tokens=max_tokens)
         data: Dict[str, Any] = {}
-        for index, (key, base) in enumerate(self._targets):
+        for index, (key, base) in enumerate(targets):
             url = f"{base}/chat/completions"
             try:
                 async with httpx.AsyncClient(timeout=timeout) as client:
@@ -314,15 +322,15 @@ class DeepSeekChatModel(BaseChatModel):
                     data = response.json()
                 break
             except ModelError as exc:
-                if index + 1 >= len(self._targets):
+                if index + 1 >= len(targets):
                     raise
                 logger.warning("model complete error %s, switching to fallback", exc.code)
             except httpx.TimeoutException as exc:
-                if index + 1 >= len(self._targets):
+                if index + 1 >= len(targets):
                     raise ModelError("timeout", "模型响应超时，请稍后再试", retryable=True) from exc
                 logger.warning("model complete timeout, switching to fallback")
             except httpx.HTTPError as exc:
-                if index + 1 >= len(self._targets):
+                if index + 1 >= len(targets):
                     raise ModelError("network_error", "无法连接模型服务", retryable=True) from exc
                 logger.warning("model complete network error, switching to fallback")
 
@@ -333,9 +341,10 @@ class DeepSeekChatModel(BaseChatModel):
         return text, usage, choice.get("finish_reason")
 
     async def list_models(self) -> List[str]:
-        if not self._targets:
-            raise ModelError("missing_api_key", "服务端未配置模型密钥", status_code=503)
-        key, base = self._target(0)
+        targets = self._current_targets()
+        if not targets:
+            raise ModelError("missing_api_key", "后台未配置聊天 API 密钥", status_code=503)
+        key, base = targets[0]
         url = f"{base}/models"
         timeout = httpx.Timeout(connect=10.0, read=20.0, write=10.0, pool=10.0)
         try:

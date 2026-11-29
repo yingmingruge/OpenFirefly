@@ -42,14 +42,20 @@ async def health(session: AsyncSession = Depends(get_session)) -> Dict[str, Any]
         cnt = await session.execute(select(func.count()).select_from(Message))
         total_messages = int(cnt.scalar_one() or 0)
 
+    from app.core.site_config import get_api_keys
+
+    api_keys = get_api_keys()
+    key_configured = bool(api_keys.get("api_key_chat"))
+
     return {
-        "status": "ok" if db_ok and settings.has_api_key else "degraded",
+        "status": "ok" if db_ok and key_configured else "degraded",
         "service": settings.app_name,
         "version": settings.app_version,
         "time": datetime.now(timezone.utc).isoformat(),
         "checks": {
             "database": "ok" if db_ok else "error",
-            "model_key_configured": settings.has_api_key,
+            "model_key_configured": key_configured,
+            "fallback_key_configured": bool(api_keys.get("api_key_chat_fallback")),
         },
         "model": {
             "provider": settings.model_provider,
