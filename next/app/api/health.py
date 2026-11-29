@@ -55,7 +55,7 @@ async def health(session: AsyncSession = Depends(get_session)) -> Dict[str, Any]
         "checks": {
             "database": "ok" if db_ok else "error",
             "model_key_configured": key_configured,
-            "fallback_key_configured": len(targets) > 1,
+            "relay_configured": key_configured,
         },
         "model": {
             "provider": settings.model_provider,

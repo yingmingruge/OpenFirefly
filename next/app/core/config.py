@@ -62,8 +62,10 @@ class Settings(BaseSettings):
     # 存储路径
     database_path: str = ""
     persona_path: str = ""
-    # 主站数据库：三把 API 密钥统一存放在它的 site_config 里
+    # 主站数据库：中转下游密钥存放在它的 site_config 里
     site_db_path: str = ""
+    # 本机中转地址（Agent 只访问这里，拿不到上游 Key）
+    relay_base_url: str = "http://127.0.0.1:3050/v1"
 
     # 功能开关（未实现的模块保持关闭，避免伪造能力）
     knowledge_enabled: bool = False

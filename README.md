@@ -2,12 +2,13 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 
-OpenFirefly 站点中**全部 AI 相关处理**的开源实现。主站只做业务与页面，AI 请求一律转发到 api 子域，本仓库就是这一层的两个服务：
+OpenFirefly 站点中**全部 AI 相关处理**的开源实现。主站只做业务与页面，AI 请求一律转发到 api 子域，本仓库就是这一层的三个服务：
 
 | 目录 | 服务 | 语言/框架 | 端口 | 职责 |
 | --- | --- | --- | --- | --- |
 | `chat-service/` | 聊天中转 | Node.js + Express + SQLite | 4000 | 会话与消息落库、任务队列、SSE 流转发；**不调用模型** |
 | `next/` | 角色智能体 | Python + FastAPI + SQLAlchemy | 8787 | Agent 生成、三条命令、用户记忆、总人格与总原作、防破甲、内容审核 |
+| `relay/` | 本机中转 | Node.js | 3050 | **上游 Key 只在这里**；Agent 只持下游 Key；上游失败自动切兜底；限流与日配额 |
 
 ## 架构与数据流
 
@@ -21,7 +22,10 @@ OpenFirefly 站点中**全部 AI 相关处理**的开源实现。主站只做业
 chat-service :4000 ── 会话/消息落库 ── 队列（并发上限 + FIFO + 超时）
         │  POST /api/internal/agent/run（本机 + X-Internal-Token）
         ▼
-next :8787 ── Agent：防破甲 → 内容审核 → 人格 + 原作 + 记忆 → 模型 → 三条命令
+next :8787 ── Agent：防破甲 → 内容审核 → 人格 + 原作 + 记忆 → 三条命令
+        │  Bearer <下游 Key>（下一跳地址 127.0.0.1:3050/v1）
+        ▼
+relay :3050 ── 上游 Key 只存在这里；主力失败切兜底；分钟级限流 + 单日配额
         │
         ▼
 模型上游（OpenAI 兼容，DeepSeek）
@@ -29,7 +33,7 @@ next :8787 ── Agent：防破甲 → 内容审核 → 人格 + 原作 + 记�
 api.openfirefly.com.cn ──► 同一进程 8787（对外 API 与内部调用共用）
 ```
 
-生成只有一个入口：`chat-service` 不持有模型密钥、不拼提示词、不注入人格，一律交给 Agent。
+生成只有一个入口：`chat-service` 不持有密钥，Agent 只拿下游 Key，真正的上游 Key 只在 `relay` 里。
 
 ## Agent 规则（代码强制）
 
@@ -39,7 +43,7 @@ api.openfirefly.com.cn ──► 同一进程 8787（对外 API 与内部调用�
 - **目录生命周期**：主站注册 → `POST /api/internal/agent-users {action:create}` 建 `data/agent/users/<id>/`（persona.md、guide.md、commands.json、memory.db、shortterm.db）；注销 → 同接口 `action:delete` 递归删除
 - **防破甲**：提示词前置安全边界；输入命中套取系统提示 / 忽略规则 / 角色覆盖 / 探测密钥 / 沙箱逃逸 / 破坏命令即拒绝并审计；输出对 `sk-`、`agt_`、`ofn_` 打码（含流式跨 chunk）
 - **内容审核**：输入命中词表 → 统一拒绝；输出命中 → 打「＊」；词表 `data/moderation/blocked.txt` 热加载
-- **限流与预算**：按用户分钟级限流、上下文预算超阈值自动压缩进短期记忆
+- **限流与预算**：按用户分钟级限流（8 次/分）、单日 token 配额（30 万），上下文预算超阈值自动压缩进短期记忆
 
 ## 目录
 

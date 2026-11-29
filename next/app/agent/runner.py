@@ -15,7 +15,7 @@ from app.agent import context, guard, tools
 from app.agent.embedding import get_embedder
 from app.agent.paths import story_store_path, user_dir, user_memory_store, user_shortterm_store
 from app.agent.vector_store import VectorStore
-from app.core import moderation
+from app.core import moderation, quota
 from app.core.config import get_settings
 from app.core.model_client import ModelError, get_model_client
 from app.database.connection import SessionLocal
@@ -63,6 +63,16 @@ class AgentRunner:
             return
 
         from app.agent.provision import provision_user
+
+        # 每日配额：单用户当天 token 用尽直接拒绝
+        if quota.exceeded(user_id):
+            await self._persist(user_id, message, "", "error", "daily_budget_exceeded", started, {})
+            yield {
+                "type": "error",
+                "code": "daily_budget_exceeded",
+                "message": "今天的对话额度已用完，明天再来吧。",
+            }
+            return
 
         # 内容审核：输入命中直接拒绝，不进入上下文与模型
         blocked_category = moderation.check_input(message)

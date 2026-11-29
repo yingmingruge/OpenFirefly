@@ -109,6 +109,20 @@ function auditText(text) {
 
 // ================== 频率控制（10秒内最多3次） ==================
 const userChatTimes = new Map();
+/* 单用户每分钟硬上限：10 秒内的验证规则之外再加一道 */
+const userMinuteHits = new Map();
+const USER_MAX_PER_MINUTE = 20;
+function overMinuteLimit(uid) {
+  const now = Date.now();
+  const list = (userMinuteHits.get(uid) || []).filter(t => now - t < 60000);
+  if (list.length >= USER_MAX_PER_MINUTE) {
+    userMinuteHits.set(uid, list);
+    return true;
+  }
+  list.push(now);
+  userMinuteHits.set(uid, list);
+  return false;
+}
 // 只回收已过期记录，不改变原有 10 秒限频规则。
 setInterval(() => {
   const now = Date.now();
@@ -683,6 +697,10 @@ app.post('/api/chat/send', requireUser, (req, res) => {
     userChatTimes.set(uid, times);
   }
   // =========================================================
+
+  if (overMinuteLimit(uid)) {
+    return res.status(429).json({ error: '发送过于频繁，请稍后再试' });
+  }
 
   const session = db.prepare('SELECT id, title, model FROM chat_sessions WHERE id = ? AND uid = ?').get(sessionId, req.user.uid);
   if (!session) return res.status(404).json({ error: '会话不存在' });
