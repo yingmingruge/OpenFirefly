@@ -22,7 +22,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.embedding import get_embedder
-from app.agent.paths import user_guide_file, user_persona_file, user_shortterm_store
+from app.agent.paths import agent_guide_file, user_shortterm_store
 from app.agent.tools import describe_commands
 from app.agent.vector_store import VectorStore
 from app.core.config import get_settings
@@ -66,13 +66,9 @@ def _read_text(path, limit: int, fallback: str = "") -> str:
 
 
 def load_user_texts(user_id: str) -> tuple[str, str]:
-    """人格始终取全局档案（所有用户共享同一份）；仅当全局文件缺失时用用户目录的副本兜底。"""
-    persona = _read_text(
-        settings.persona_file,
-        settings.persona_max_chars,
-        _read_text(user_persona_file(user_id), settings.persona_max_chars),
-    )
-    guide = _read_text(user_guide_file(user_id), 8000)
+    """人格与指南都是全局共享文件（不在用户目录里）；user_id 仅用于后续记忆检索。"""
+    persona = _read_text(settings.persona_file, settings.persona_max_chars)
+    guide = _read_text(agent_guide_file(), 8000)
     return persona, guide
 
 
@@ -173,7 +169,9 @@ async def _compact_runs(
                 {"role": "user", "content": "对话记录如下：\n\n" + transcript},
             ],
             temperature=0.2,
-            max_tokens=1200,
+            # deepseek-flash 的思考 token 与正文共用 max_tokens，留足余量避免 JSON 被截断
+            max_tokens=2000,
+            json_mode=True,
         )
     except ModelError as exc:
         logger.warning("compaction model error code=%s", exc.code)

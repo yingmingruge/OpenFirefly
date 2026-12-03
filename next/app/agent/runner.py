@@ -15,7 +15,7 @@ from app.agent import context, guard, tools
 from app.agent.embedding import get_embedder
 from app.agent.paths import story_store_path, user_dir, user_memory_store, user_shortterm_store
 from app.agent.vector_store import VectorStore
-from app.core import moderation, quota
+from app.core import moderation, quota, wallet
 from app.core.config import get_settings
 from app.core.model_client import ModelError, get_model_client
 from app.database.connection import SessionLocal
@@ -64,8 +64,39 @@ class AgentRunner:
 
         from app.agent.provision import provision_user
 
-        # 每日配额：单用户当天 token 用尽直接拒绝
-        if quota.exceeded(user_id):
+        # 额度：先确保钱包（首次联系即发放注册赠送），再判断用谁的 Key
+        if settings.wallet_enabled:
+            wallet_state = await wallet.state(user_id)
+            key_state, user_key = await wallet.resolve_user_key(user_id)
+            user_key = user_key or ""
+        else:
+            wallet_state = {"balance": 0, "daily_amount": 0}
+            key_state, user_key = "none", ""
+        source = "user" if key_state == "ok" and user_key else "platform"
+
+        # 自填 Key 存在但已无法解密（如密钥被轮换）：明确报错，不能静默扣平台额度
+        if key_state == "broken":
+            await self._persist(user_id, message, "", "error", "user_key_invalid", started, {})
+            yield {
+                "type": "error",
+                "code": "user_key_invalid",
+                "message": "你保存的 DeepSeek Key 已失效，请到个人中心重新填写。",
+            }
+            return
+
+        # 平台 Key 才扣额度；余额为 0 直接拒绝，并提示每日领取
+        if settings.wallet_enabled and source == "platform" and int(wallet_state["balance"]) <= 0:
+            await self._persist(user_id, message, "", "error", "insufficient_quota", started, {})
+            yield {
+                "type": "error",
+                "code": "insufficient_quota",
+                "message": "额度已用完。每天登录可领取 %s token，或在个人中心填写自己的 DeepSeek Key 继续对话。"
+                % wallet_state["daily_amount"],
+            }
+            return
+
+        # 每日配额（旧上限）：只约束使用平台 Key 的用户，自填 Key 不受此限制
+        if source == "platform" and quota.exceeded(user_id):
             await self._persist(user_id, message, "", "error", "daily_budget_exceeded", started, {})
             yield {
                 "type": "error",
@@ -125,7 +156,7 @@ class AgentRunner:
         masker = moderation.StreamMasker()
         reply_parts: List[str] = []
         tool_trace: List[Dict[str, Any]] = []
-        usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0}
+        usage_total = {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cache_hit_tokens": 0}
         status = "ok"
         error_code = ""
         error_message = "Agent 运行异常"
@@ -142,10 +173,20 @@ class AgentRunner:
             "embedding": embedder.status,
             "compaction": plan.compaction,
             "warnings": plan.warnings,
+            "source": source,
+            "balance": int(wallet_state["balance"]),
         }
 
         client = get_model_client()
         messages = list(plan.messages)
+        # 平台 Key 按余额收紧单轮输出上限，避免一次长回复把余额跑成负数
+        if source == "user" or not settings.wallet_enabled:
+            output_cap = None
+        else:
+            output_cap = min(
+                int(settings.model_max_output_tokens),
+                max(int(settings.model_min_output_tokens), int(wallet_state["balance"]) // 4),
+            )
 
         try:
             async with self.semaphore:
@@ -160,6 +201,8 @@ class AgentRunner:
                         usage_total=usage_total,
                         tool_trace=tool_trace,
                         threshold=plan.threshold,
+                        api_key=user_key,
+                        max_tokens=output_cap,
                     ):
                         yield event
         except (TimeoutError, asyncio.TimeoutError):
@@ -200,6 +243,8 @@ class AgentRunner:
             error_code = "agent_empty_reply"
             error_message = "模型没有返回内容"
 
+        usage_total["cache_hit_tokens"] = int(usage_total.get("cache_hit_tokens") or 0)
+
         await self._persist(
             user_id,
             message,
@@ -214,11 +259,25 @@ class AgentRunner:
                 "est_tokens": plan.est_tokens,
                 "threshold": plan.threshold,
                 "usage": usage_total,
+                "source": source,
             },
         )
 
+        # 扣减额度：自填 Key 只记账不扣，平台 Key 按缓存折扣后的用量扣
+        if settings.wallet_enabled:
+            wallet_result = await wallet.charge(user_id, usage_total, source=source)
+        else:
+            wallet_result = {"billed": 0, "charged": 0, "balance": 0}
+
         if status == "ok":
-            yield {"type": "done", "reply": reply, "latency_ms": latency_ms}
+            yield {
+                "type": "done",
+                "reply": reply,
+                "latency_ms": latency_ms,
+                "balance": wallet_result["balance"],
+                "billed_tokens": wallet_result["billed"],
+                "charged_tokens": wallet_result["charged"],
+            }
         else:
             yield {"type": "error", "code": error_code, "message": error_message}
 
@@ -235,6 +294,8 @@ class AgentRunner:
         usage_total: Dict[str, int],
         tool_trace: List[Dict[str, Any]],
         threshold: int,
+        api_key: str = "",
+        max_tokens: Optional[int] = None,
     ) -> AsyncIterator[Dict[str, Any]]:
         max_steps = max(1, int(settings.agent_max_steps))
 
@@ -249,6 +310,8 @@ class AgentRunner:
                 messages,
                 tools=use_tools,
                 tool_choice="auto" if use_tools else None,
+                api_key=api_key,
+                max_tokens=max_tokens,
             ):
                 if chunk.delta:
                     text_parts.append(chunk.delta)
@@ -268,12 +331,14 @@ class AgentRunner:
                     usage_total["prompt_tokens"] += chunk.usage.prompt_tokens
                     usage_total["completion_tokens"] += chunk.usage.completion_tokens
                     usage_total["total_tokens"] += chunk.usage.total_tokens
+                    usage_total["cache_hit_tokens"] += chunk.usage.cache_hit_tokens
                     yield {
                         "type": "usage",
                         "used": usage_total["total_tokens"],
                         "size": threshold,
                         "prompt_tokens": usage_total["prompt_tokens"],
                         "completion_tokens": usage_total["completion_tokens"],
+                        "cache_hit_tokens": usage_total["cache_hit_tokens"],
                     }
                 if chunk.finish_reason:
                     finish = chunk.finish_reason

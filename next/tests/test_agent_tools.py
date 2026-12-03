@@ -20,7 +20,7 @@ os.environ["AGENT_STORY_DIR"] = str(TMP / "agent" / "story")
 
 from app.agent import tools  # noqa: E402
 from app.agent.embedding import reset_embedder, get_embedder  # noqa: E402
-from app.agent.paths import user_dir, story_store_path  # noqa: E402
+from app.agent.paths import agent_commands_file, agent_guide_file, user_dir, story_store_path  # noqa: E402
 from app.agent.provision import provision_user, deprovision_user  # noqa: E402
 from app.agent.vector_store import VectorStore  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
@@ -52,10 +52,11 @@ def main() -> int:
     info = provision_user(user_id)
     names = {Path(p).name for p in info["files"]}
     check(
-        "开户生成五个文件",
-        names == {"persona.md", "guide.md", "commands.json", "memory.db", "shortterm.db"},
+        "开户只建两个记忆库",
+        names == {"memory.db", "shortterm.db"},
         ",".join(sorted(names)),
     )
+    check("共享指南与命令清单存在", agent_guide_file().is_file() and agent_commands_file().is_file())
     check("目录权限收紧", oct(user_dir(user_id).stat().st_mode)[-3:] == "700")
 
     embedder = get_embedder()

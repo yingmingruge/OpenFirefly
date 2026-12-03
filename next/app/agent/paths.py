@@ -3,10 +3,9 @@
     data/agent/
       story/story.db            原作剧情向量库（共享、只读）
       models/...                本地嵌入模型
-      users/<user_id>/          每个用户独立目录
-        persona.md              人格信息
-        guide.md                使用指南
-        commands.json           可用命令清单（固定三条）
+      guide.md                  使用指南（共享，所有用户同一份）
+      commands.json             可用命令清单（共享，由代码生成）
+      users/<user_id>/          每个用户独立目录（只放该用户的记忆）
         memory.db               用户记忆向量库（读写）
         shortterm.db            短期记忆向量库（压缩结果，读写）
 """
@@ -46,16 +45,12 @@ def user_dir(user_id: str) -> Path:
     return target
 
 
-def user_persona_file(user_id: str) -> Path:
-    return user_dir(user_id) / "persona.md"
+def agent_guide_file() -> Path:
+    return agent_root() / "guide.md"
 
 
-def user_guide_file(user_id: str) -> Path:
-    return user_dir(user_id) / "guide.md"
-
-
-def user_commands_file(user_id: str) -> Path:
-    return user_dir(user_id) / "commands.json"
+def agent_commands_file() -> Path:
+    return agent_root() / "commands.json"
 
 
 def user_memory_store(user_id: str) -> Path:

@@ -203,6 +203,62 @@ class AgentRun(Base):
     created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
 
 
+class AgentWallet(Base):
+    """用户 token 额度：注册赠送、每日领取、按实际用量扣减。"""
+
+    __tablename__ = "agent_wallets"
+
+    user_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    balance: Mapped[int] = mapped_column(Integer, default=0)
+    granted_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    used_tokens: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AgentWalletLedger(Base):
+    """额度流水：注册赠送、每日领取、每次对话扣费各一条，便于对账。"""
+
+    __tablename__ = "agent_wallet_ledger"
+    __table_args__ = (
+        Index("ix_agent_wallet_ledger_user", "user_id", "created_at"),
+    )
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True, default=lambda: new_id("awl"))
+    user_id: Mapped[str] = mapped_column(String(40), index=True)
+    delta: Mapped[int] = mapped_column(Integer, default=0)
+    balance_after: Mapped[int] = mapped_column(Integer, default=0)
+    reason: Mapped[str] = mapped_column(String(24), default="usage")  # register_grant | daily_claim | usage | admin_adjust
+    day: Mapped[str] = mapped_column(String(10), default="")
+    meta_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(default=utcnow, index=True)
+
+
+class AgentDailyClaim(Base):
+    """每日登录领取记录：同一用户同一天只有一行，重复领取直接返回已领。"""
+
+    __tablename__ = "agent_daily_claims"
+
+    user_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    day: Mapped[str] = mapped_column(String(10), primary_key=True)
+    amount: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
+class AgentUserKey(Base):
+    """用户自填的 DeepSeek Key：只存密文与尾部提示，接口不回显明文。"""
+
+    __tablename__ = "agent_user_keys"
+
+    user_id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    provider: Mapped[str] = mapped_column(String(16), default="deepseek")
+    key_cipher: Mapped[str] = mapped_column(Text)
+    key_hint: Mapped[str] = mapped_column(String(12), default="")
+    enabled: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(default=utcnow)
+
+
 class AgentContextState(Base):
     """上下文压缩状态：发生过压缩后，不再发送原始历史，只用短期记忆向量库。"""
 

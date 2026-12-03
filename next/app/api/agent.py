@@ -19,17 +19,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.embedding import get_embedder
 from app.agent.paths import (
-    user_commands_file,
+    agent_commands_file,
+    agent_guide_file,
     user_dir,
-    user_guide_file,
     user_memory_store,
-    user_persona_file,
     user_shortterm_store,
     story_store_path,
 )
 from app.agent.provision import provision_user
 from app.agent.service import AgentError, AgentService, lookup_agent_token, workspace_name_for
 from app.agent.vector_store import VectorStore
+from app.core import wallet
 from app.core.config import get_settings
 from app.core.security import enforce_rate_limit
 from app.database.connection import get_session
@@ -85,9 +85,9 @@ async def agent_me(
     state = state_row.scalar_one_or_none()
 
     files = {
-        "persona": user_persona_file(token.user_id).is_file(),
-        "guide": user_guide_file(token.user_id).is_file(),
-        "commands": user_commands_file(token.user_id).is_file(),
+        "persona": get_settings().persona_file.is_file(),
+        "guide": agent_guide_file().is_file(),
+        "commands": agent_commands_file().is_file(),
         "memory_db": user_memory_store(token.user_id).is_file(),
         "shortterm_db": user_shortterm_store(token.user_id).is_file(),
     }
@@ -210,3 +210,56 @@ async def delete_memory(
             detail={"code": "memory_not_found", "message": "记忆不存在"},
         )
     return {"ok": True, "id": memory_id}
+
+
+# ---------------- 额度与自填 Key ----------------
+def _wallet_payload(state: Dict[str, Any]) -> Dict[str, Any]:
+    return {
+        "enabled": bool(get_settings().wallet_enabled),
+        "balance": state["balance"],
+        "granted_tokens": state["granted_tokens"],
+        "used_tokens": state["used_tokens"],
+        "claimed_today": state["claimed_today"],
+        "daily_amount": state["daily_amount"],
+        "max_balance": state["max_balance"],
+        "register_grant": state["register_grant"],
+    }
+
+
+@router.get("/wallet")
+async def get_wallet(token: AgentToken = Depends(require_agent_token)) -> Dict[str, Any]:
+    state = await wallet.state(token.user_id)
+    key = await wallet.key_status(token.user_id)
+    return {"ok": True, "wallet": _wallet_payload(state), "key": key}
+
+
+@router.post("/wallet/claim")
+async def claim_wallet(token: AgentToken = Depends(require_agent_token)) -> Dict[str, Any]:
+    result = await wallet.claim_daily(token.user_id)
+    message = {
+        "ok": "领取成功",
+        "already": "今天已经领过了，明天再来",
+        "cap": "余额已达上限，先用掉一些再来领",
+    }.get(str(result.get("reason")), "领取成功")
+    return {"ok": True, "result": result, "message": message}
+
+
+@router.put("/key")
+async def put_user_key(
+    payload: Dict[str, Any],
+    token: AgentToken = Depends(require_agent_token),
+) -> Dict[str, Any]:
+    try:
+        key = await wallet.set_user_key(token.user_id, str((payload or {}).get("api_key") or ""))
+    except ValueError:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "invalid_api_key", "message": "Key 格式不对，应以 sk- 开头"},
+        )
+    return {"ok": True, "key": key, "message": "已保存，之后对话使用你自己的 Key，不扣平台额度"}
+
+
+@router.delete("/key")
+async def delete_user_key(token: AgentToken = Depends(require_agent_token)) -> Dict[str, Any]:
+    key = await wallet.clear_user_key(token.user_id)
+    return {"ok": True, "key": key, "message": "已移除，恢复使用平台额度"}

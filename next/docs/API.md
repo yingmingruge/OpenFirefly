@@ -169,8 +169,9 @@ PYTHONPATH=. ./venv/bin/python scripts/agent_token.py revoke <user_id>
 {"type":"user","role":"user","content":"<用户这句话>"}
 ```
 
-使用指南、人格、命令清单分别来自该用户目录下的 `guide.md`、`persona.md`、
-`commands.json`（开户自动生成，运维改文件即生效，后台不提供这些文字的编辑入口）。
+人格来自 `data/persona/firefly_persona.md`，指南与命令清单来自 `data/agent/guide.md`、
+`data/agent/commands.json`——三者都是全局共享，所有用户同一份，不在用户目录内；
+运维改文件即生效，后台不提供这些文字的编辑入口。
 
 ### 上下文压缩
 
@@ -184,8 +185,10 @@ PYTHONPATH=. ./venv/bin/python scripts/agent_token.py revoke <user_id>
 ```
 data/agent/story/story.db                 原作剧情向量库（0444，导入工具产出）
 data/agent/models/bge-small-zh-v1.5/      本地嵌入模型（int8 ONNX + tokenizer.json）
+data/agent/guide.md                       使用指南（全局共享）
+data/agent/commands.json                  可用命令清单（全局共享，代码生成）
+data/persona/firefly_persona.md           人格档案（全局共享，所有用户同一份）
 data/agent/users/<user_id>/
-  persona.md  guide.md  commands.json
   memory.db                               用户记忆向量库
   shortterm.db                            短期记忆向量库
 ```
@@ -194,11 +197,29 @@ data/agent/users/<user_id>/
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| GET | `/api/agent/me` | 身份、目录、五个文件是否存在、剧情库块数、记忆/短期记忆条数、嵌入状态 |
+| GET | `/api/agent/me` | 身份、用户目录两个记忆库是否存在、共享文件状态、剧情库块数、记忆/短期记忆条数、嵌入状态 |
 | POST | `/api/agent/run` | 发送消息，返回 `application/x-ndjson` 流 |
 | GET | `/api/agent/memories` | 查看当前用户记忆 |
 | POST | `/api/agent/memories` | 新增记忆（`content`、`category`） |
 | DELETE | `/api/agent/memories/{id}` | 删除记忆 |
+| GET | `/api/agent/wallet` | 额度余额、今日已领、累计已用、自填 Key 状态 |
+| POST | `/api/agent/wallet/claim` | 领取每日额度（同日重复调用只回 `already`） |
+| PUT | `/api/agent/key` | 保存自填 DeepSeek Key（加密入库，不回显） |
+| DELETE | `/api/agent/key` | 移除自填 Key，恢复平台额度 |
+
+### 额度与自填 Key
+
+- 首次联系自动创建钱包并发放注册赠送（默认 20 万 token），重复调用不重复发；
+- 每日登录领取（默认 5 万），按东八区自然日，一天一次，余额上限 100 万；
+- 平台 Key 按 `usage` 扣费：`输出 + 未命中缓存输入 + 命中缓存输入×0.1`；
+- 自填 Key 直连 `DEEPSEEK_BASE_URL`，不扣平台额度，失败不回落到平台 Key；
+  密文损坏（如密钥被轮换）时返回 `user_key_invalid` 并禁用该记录，不静默扣平台额度；
+- 余额为 0 时 `run` 返回 `insufficient_quota` 事件并提示领取；
+- 旧每日上限 `DAILY_TOKEN_BUDGET` 只约束使用平台 Key 的用户，自填 Key 用户不受限；
+- 注册赠送也受 `WALLET_MAX_BALANCE` 封顶（当前 20 万 < 100 万，无影响）；
+- 用户自填 Key 用 `WALLET_KEY_SECRET` 派生密钥做 HMAC-CTR 加密，只存密文；
+- 主站对接走 `/api/internal/agent-wallet`、`/agent-wallet/claim`、`/agent-key`（本机 + 内部令牌）；
+  后台用量走 `/api/internal/admin-token-usage`（余额、累计/今日消耗、对话数）。
 
 `POST /api/agent/run` 请求体：`{"message": "..."}`。
 响应每行一个 JSON 事件：
@@ -210,12 +231,12 @@ data/agent/users/<user_id>/
 {"type":"delta","text":"你好"}
 {"type":"tool","name":"memory_read","status":"running"}
 {"type":"tool","name":"memory_read","status":"done"}
-{"type":"usage","used":3040,"size":52428,"prompt_tokens":2877,"completion_tokens":163}
-{"type":"done","reply":"...","latency_ms":4032}
+{"type":"usage","used":3040,"size":52428,"prompt_tokens":2877,"completion_tokens":163,"cache_hit_tokens":2048}
+{"type":"done","reply":"...","latency_ms":4032,"balance":246900,"billed_tokens":3100,"charged_tokens":3100}
 ```
 
 失败时返回 `{"type":"error","code":"...","message":"..."}`，可能的 code：
-`agent_prompt_blocked`、`agent_timeout`、`model_*`、`agent_empty_reply`、
+`agent_prompt_blocked`、`insufficient_quota`、`user_key_invalid`、`agent_timeout`、`model_*`、`agent_empty_reply`、
 `agent_context_error`、`agent_provision_failed`。
 
 防破甲：输入先做 NFKC/去零宽归一化，命中越狱/注入特征返回 `agent_prompt_blocked`

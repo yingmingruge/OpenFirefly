@@ -99,14 +99,27 @@ systemctl restart openfirefly-next   # 修改 .env 后
   data/agent/
     story/story.db                  原作剧情向量库（0444，只读）
     models/bge-small-zh-v1.5/       本地嵌入模型
+    guide.md                        使用指南（共享，所有用户同一份）
+    commands.json                   可用命令清单（共享，由代码生成）
     users/<user_id>/
-      persona.md  guide.md  commands.json
       memory.db                     用户记忆向量库
       shortterm.db                  短期记忆向量库
   ```
 
-  开户（`scripts/agent_token.py create|bind`、主站注册同步）自动创建这五个文件；
-  注销（`revoke`、主站注销同步）自动删除整个用户目录，数据库审计记录保留
+  人格档案全局唯一（`data/persona/firefly_persona.md`），指南与命令清单也各只有一份；
+  三者都不放进用户目录。开户（`scripts/agent_token.py create|bind`、主站注册同步）
+  自动创建用户目录下这两个记忆库；注销（`revoke`、主站注销同步）自动删除整个用户目录，
+  数据库审计记录保留
+- **额度**：注册赠送 20 万 token、每日登录领取 5 万（东八区，一天一次，上限 100 万）；
+  平台 Key 按用量扣费，命中 DeepSeek 前缀缓存的输入按 0.1 折算；余额为 0 返回
+  `insufficient_quota` 并提示领取。流水在 `agent_wallets` / `agent_wallet_ledger`，
+  每日领取在 `agent_daily_claims`（主键去重）
+- **用户自填 Key**：仅支持 DeepSeek，`sk-` 开头校验；用 `WALLET_KEY_SECRET` 派生密钥做
+  HMAC-CTR 加密后存 `agent_user_keys`，接口只回 `...abcd`；使用时直连官方地址，
+  不扣平台额度，鉴权失败也不回落到平台 Key；密文损坏（密钥被轮换）时返回
+  `user_key_invalid` 并禁用该记录，不静默扣平台额度
+- 旧每日上限 `DAILY_TOKEN_BUDGET` 只约束平台 Key 用户，自填 Key 用户不受限；
+  注册赠送同样受 `WALLET_MAX_BALANCE` 封顶
 - **防破甲**：输入先做 NFKC + 去零宽归一化，再拦截套取提示词、忽略规则、角色覆盖、
   密钥探测、越狱、破坏性命令（命中返回 `agent_prompt_blocked`，不调模型）；
   输出侧对流式分块做密钥/令牌打码，跨 chunk 拆分也不会漏出

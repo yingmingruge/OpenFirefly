@@ -26,12 +26,15 @@ class Usage:
     prompt_tokens: int = 0
     completion_tokens: int = 0
     total_tokens: int = 0
+    # DeepSeek 前缀缓存命中的输入 token（命中部分单价约 1/10）
+    cache_hit_tokens: int = 0
 
     def as_dict(self) -> Dict[str, int]:
         return {
             "prompt_tokens": self.prompt_tokens,
             "completion_tokens": self.completion_tokens,
             "total_tokens": self.total_tokens,
+            "cache_hit_tokens": self.cache_hit_tokens,
         }
 
 
@@ -68,6 +71,7 @@ class BaseChatModel(ABC):
         max_tokens: Optional[int] = None,
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[str] = None,
+        api_key: str = "",
     ) -> AsyncIterator[StreamChunk]:
         ...
 
@@ -78,6 +82,7 @@ class BaseChatModel(ABC):
         *,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
+        json_mode: bool = False,
     ) -> tuple[str, Usage, Optional[str]]:
         ...
 
@@ -100,6 +105,20 @@ class DeepSeekChatModel(BaseChatModel):
         """后台「模型」页里的主力 + 全局兜底，按顺序返回。"""
         return get_chat_targets()
 
+    def _targets_for(self, api_key: str = "") -> List[Dict[str, str]]:
+        """用户自填 Key 时直连 DeepSeek 官方地址，不走平台中转，也不占平台额度。"""
+        key = (api_key or "").strip()
+        if key:
+            return [
+                {
+                    "key": key,
+                    "base": self.settings.deepseek_base_url.rstrip("/"),
+                    "model": self.settings.deepseek_model,
+                    "role": "user",
+                }
+            ]
+        return self._current_targets()
+
     # ---------- 内部工具 ----------
     def _headers(self, key: str = "") -> Dict[str, str]:
         return {
@@ -118,6 +137,7 @@ class DeepSeekChatModel(BaseChatModel):
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[str] = None,
         model: Optional[str] = None,
+        json_mode: bool = False,
     ) -> Dict[str, Any]:
         payload: Dict[str, Any] = {
             "model": model or self.model,
@@ -129,6 +149,9 @@ class DeepSeekChatModel(BaseChatModel):
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = tool_choice or "auto"
+        if json_mode:
+            # DeepSeek 支持 JSON 输出模式；提示词里仍要出现 "json" 字样
+            payload["response_format"] = {"type": "json_object"}
         if stream:
             payload["stream_options"] = {"include_usage": True}
         return payload
@@ -176,10 +199,15 @@ class DeepSeekChatModel(BaseChatModel):
         raw = data.get("usage")
         if not raw:
             return None
+        details = raw.get("prompt_tokens_details") or {}
+        hit = raw.get("prompt_cache_hit_tokens")
+        if hit is None:
+            hit = details.get("cached_tokens") or 0
         return Usage(
             prompt_tokens=int(raw.get("prompt_tokens") or 0),
             completion_tokens=int(raw.get("completion_tokens") or 0),
             total_tokens=int(raw.get("total_tokens") or 0),
+            cache_hit_tokens=int(hit or 0),
         )
 
     # ---------- 接口实现 ----------
@@ -191,10 +219,15 @@ class DeepSeekChatModel(BaseChatModel):
         max_tokens: Optional[int] = None,
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[str] = None,
+        api_key: str = "",
     ) -> AsyncIterator[StreamChunk]:
-        targets = self._current_targets()
+        targets = self._targets_for(api_key)
         if not targets:
             raise ModelError("missing_api_key", "后台未配置聊天 API 密钥", status_code=503)
+
+        if api_key:
+            # 用户自己的 Key 失败就如实返回鉴权/余额问题，不切到平台 Key 替用户买单
+            targets = targets[:1]
 
         timeout = httpx.Timeout(
             connect=10.0,
@@ -297,7 +330,8 @@ class DeepSeekChatModel(BaseChatModel):
         *,
         temperature: Optional[float] = None,
         max_tokens: Optional[int] = None,
-    ) -> tuple[str, Usage]:
+        json_mode: bool = False,
+    ) -> tuple[str, Usage, Optional[str]]:
         targets = self._current_targets()
         if not targets:
             raise ModelError("missing_api_key", "后台未配置聊天 API 密钥", status_code=503)
@@ -313,6 +347,7 @@ class DeepSeekChatModel(BaseChatModel):
                 temperature=temperature,
                 max_tokens=max_tokens,
                 model=target.get("model") or None,
+                json_mode=json_mode,
             )
             try:
                 async with httpx.AsyncClient(timeout=timeout) as client:

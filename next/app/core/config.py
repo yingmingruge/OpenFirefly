@@ -73,7 +73,7 @@ class Settings(BaseSettings):
 
     # ===== Agent（自建，仅三条固定命令，无 shell / 无联网）=====
     agent_enabled: bool = True
-    # 数据根目录：每个用户在此有独立目录（persona/guide/commands/memory.db/shortterm.db）
+    # 数据根目录：每个用户在此有独立目录（memory.db/shortterm.db），共享文件在根目录
     agent_data_dir: str = ""
     agent_story_dir: str = ""
     agent_embedding_dir: str = ""
@@ -92,6 +92,17 @@ class Settings(BaseSettings):
     agent_rate_limit_per_min: int = 12
     # 主站注册/注销同步用的内部令牌（仅本机调用）
     agent_internal_token: str = ""
+
+    # ===== 额度（按 token 计）=====
+    wallet_enabled: bool = True
+    # 注册赠送 / 每日登录领取 / 余额上限
+    wallet_register_grant: int = 200_000
+    wallet_daily_claim: int = 50_000
+    wallet_max_balance: int = 1_000_000
+    # 命中 DeepSeek 前缀缓存的输入按此比例计费（缓存单价约 1/10）
+    wallet_cache_hit_discount: float = 0.1
+    # 用户自填 Key 的加密密钥（留空则用内部令牌派生）
+    wallet_key_secret: str = ""
 
     # ===== 内容审核 =====
     moderation_enabled: bool = True
