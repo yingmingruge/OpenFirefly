@@ -140,6 +140,24 @@ async def charge(user_id: str, usage: Dict[str, Any], *, source: str) -> Dict[st
         return {"billed": 0, "charged": 0, "balance": await balance(user_id)}
     if source == "user":
         return {"billed": billed, "charged": 0, "balance": await balance(user_id)}
+    if get_settings().is_unlimited(user_id):
+        # 不限额账号：只记用量，不扣余额
+        async with SessionLocal() as session:
+            wallet = await _ensure(session, user_id)
+            wallet.used_tokens = int(wallet.used_tokens) + billed
+            wallet.updated_at = utcnow()
+            session.add(
+                _ledger(
+                    user_id,
+                    0,
+                    wallet.balance,
+                    "usage",
+                    day=today(),
+                    meta={"billed": billed, "usage": usage, "source": source, "unlimited": True},
+                )
+            )
+            await session.commit()
+            return {"billed": billed, "charged": 0, "balance": int(wallet.balance)}
     async with SessionLocal() as session:
         wallet = await _ensure(session, user_id)
         charged = min(billed, max(0, int(wallet.balance)))

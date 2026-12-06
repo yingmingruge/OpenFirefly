@@ -103,6 +103,8 @@ class Settings(BaseSettings):
     wallet_cache_hit_discount: float = 0.1
     # 用户自填 Key 的加密密钥（留空则用内部令牌派生）
     wallet_key_secret: str = ""
+    # 不限额账号（Agent user_id，agu_ 前缀，逗号分隔）：不扣余额、不受每日配额限制
+    unlimited_user_ids: str = ""
 
     # ===== 内容审核 =====
     moderation_enabled: bool = True
@@ -144,6 +146,13 @@ class Settings(BaseSettings):
         if self.moderation_words_path:
             return Path(self.moderation_words_path)
         return DATA_DIR / "moderation" / "blocked.txt"
+
+    @property
+    def unlimited_ids(self) -> set[str]:
+        return {x.strip() for x in self.unlimited_user_ids.split(",") if x.strip()}
+
+    def is_unlimited(self, user_id: str) -> bool:
+        return str(user_id or "") in self.unlimited_ids
 
     @property
     def origins(self) -> List[str]:

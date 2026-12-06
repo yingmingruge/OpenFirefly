@@ -32,5 +32,7 @@ def daily_tokens_used(user_id: str) -> int:
 
 
 def exceeded(user_id: str) -> bool:
+    if get_settings().is_unlimited(user_id):
+        return False
     budget = int(get_settings().daily_token_budget)
     return budget > 0 and daily_tokens_used(user_id) >= budget

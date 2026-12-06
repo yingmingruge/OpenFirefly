@@ -84,8 +84,10 @@ class AgentRunner:
             }
             return
 
-        # 平台 Key 才扣额度；余额为 0 直接拒绝，并提示每日领取
-        if settings.wallet_enabled and source == "platform" and int(wallet_state["balance"]) <= 0:
+        # 平台 Key 才扣额度；余额为 0 直接拒绝，并提示每日领取（不限额账号跳过）
+        if (settings.wallet_enabled and source == "platform"
+                and not settings.is_unlimited(user_id)
+                and int(wallet_state["balance"]) <= 0):
             await self._persist(user_id, message, "", "error", "insufficient_quota", started, {})
             yield {
                 "type": "error",

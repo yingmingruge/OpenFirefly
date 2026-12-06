@@ -29,7 +29,8 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/internal", tags=["internal"])
 settings = get_settings()
 
-EXTERNAL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+# 主站 uid 为纯数字 4–7 位；拒绝任意构造的 external_id（如 99990001 这类越界值）
+EXTERNAL_ID_RE = re.compile(r"^\d{4,7}$")
 
 
 def _require_internal(request: Request, token_header: Optional[str]) -> None:
